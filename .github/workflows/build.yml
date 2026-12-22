@@ -1,0 +1,79 @@
+name: APK
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Imza anahtari
+        run: |
+          if [ ! -s imza.p12 ]; then
+            keytool -genkeypair -alias arena -keyalg RSA -keysize 2048 -validity 10950 -storetype PKCS12 -keystore imza.p12 -storepass android -dname "CN=Kaisa4Best"
+            git config user.name "github-actions"
+            git config user.email "github-actions@users.noreply.github.com"
+            git add imza.p12
+            git commit -m "Imza anahtari"
+            git push || echo "Anahtar kaydedilemedi, devam ediliyor"
+          fi
+      - name: Projeyi hazirla
+        run: |
+          test -s index.html || { echo "index.html ana klasorde yok"; exit 1; }
+          M=app/src/main
+          J=$M/java/com/kaisa4best/zekaarenasi
+          mkdir -p $J $M/assets $M/res/values $M/res/drawable $M/res/mipmap-anydpi-v26
+          cp index.html $M/assets/
+          cp imza.p12 app/
+          cat > app/settings.gradle <<'SON'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = 'ZekaArenasi'
+          SON
+          cat > app/build.gradle <<'SON'
+          plugins { id 'com.android.application' version '8.7.3' }
+          def no = (System.getenv('GITHUB_RUN_NUMBER') ?: '1').toInteger()
+          android {
+            namespace 'com.kaisa4best.zekaarenasi'
+            compileSdk 35
+            defaultConfig {
+              applicationId 'com.kaisa4best.zekaarenasi'
+              minSdk 26
+              targetSdk 34
+              versionCode no
+              versionName "1.$no"
+            }
+            signingConfigs { arena { storeFile file('imza.p12'); storeType 'pkcs12'; storePassword 'android'; keyAlias 'arena'; keyPassword 'android' } }
+            buildTypes { release { signingConfig signingConfigs.arena; minifyEnabled false } }
+            compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+            lint { checkReleaseBuilds false; abortOnError false }
+          }
+          SON
+          cat > $M/AndroidManifest.xml <<'SON'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <application android:label="Zeka Arenası" android:icon="@mipmap/ic_launcher" android:theme="@style/Tema" android:allowBackup="false">
+              <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask" android:screenOrientation="portrait" android:windowSoftInputMode="adjustResize" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|uiMode|density|fontScale|locale">
+                <intent-filter>
+                  <action android:name="android.intent.action.MAIN"/>
+                  <category android:name="android.intent.category.LAUNCHER"/>
+                </intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          SON
+          cat > $M/res/values/tema.xml <<'SON'
+          <resources>
+            <color name="cuha">#10312D</color>
+            <style name="Tema" parent="android:Theme.Material.NoActionBar">
+              <item name="android:windowBackground">@color/cuha</item>
+              <item name="android:statusBarColor">@color/cuha</item>
+              <item name="android:navigationBarColor">@color/cuha</item>
+            </style>
+          </resources>
+          SON
+          cat > $M/res/mipmap-anydpi-v26/ic_launcher.xml <<'SON'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+            <background android:dr
