@@ -76,4 +76,118 @@ jobs:
           SON
           cat > $M/res/mipmap-anydpi-v26/ic_launcher.xml <<'SON'
           <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-            <background android:dr
+            <background android:drawable="@color/cuha"/>
+            <foreground android:drawable="@drawable/ic_on"/>
+          </adaptive-icon>
+          SON
+          cat > $M/res/drawable/ic_on.xml <<'SON'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+            <group android:pivotX="54" android:pivotY="54" android:scaleX="0.72" android:scaleY="0.72">
+              <path android:strokeColor="#E2B04A" android:strokeWidth="3.2" android:strokeLineCap="round" android:pathData="M24,53H84M19,62H89M24,71H84"/>
+              <path android:strokeColor="#E2B04A" android:strokeWidth="7" android:strokeLineCap="round" android:pathData="M24,53h0.1M84,53h0.1M19,62h0.1M89,62h0.1M24,71h0.1M84,71h0.1M54,61h0.1"/>
+              <path android:fillColor="#F0E8D2" android:pathData="M33,20h11v8h6v-8h8v8h6v-8h11v18l-7,7v29l9,10v7H31v-7l9,-10V45l-7,-7z"/>
+              <path android:strokeColor="#10312D" android:strokeWidth="15" android:strokeLineCap="round" android:pathData="M54,61h0.1"/>
+              <path android:strokeColor="#E2B04A" android:strokeWidth="6" android:strokeLineCap="round" android:pathData="M54,61h0.1"/>
+            </group>
+          </vector>
+          SON
+          cat > $J/MainActivity.java <<'SON'
+          package com.kaisa4best.zekaarenasi;
+
+          import android.app.Activity;
+          import android.content.*;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.view.WindowManager;
+          import android.webkit.*;
+          import java.io.*;
+
+          public class MainActivity extends Activity {
+            static final String EV = "appassets.androidplatform.net";
+            WebView web;
+            ClipboardManager pano;
+
+            @Override
+            protected void onCreate(Bundle b) {
+              super.onCreate(b);
+              getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+              pano = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+              web = new WebView(this);
+              web.setBackgroundColor(0xFF10312D);
+              WebSettings s = web.getSettings();
+              s.setJavaScriptEnabled(true);
+              s.setDomStorageEnabled(true);
+              s.setAllowFileAccess(false);
+              s.setTextZoom(100);
+              web.addJavascriptInterface(new Kopru(), "Cihaz");
+              web.setWebViewClient(new WebViewClient() {
+                @Override
+                public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                  if (!EV.equals(r.getUrl().getHost())) return null;
+                  InputStream veri = new ByteArrayInputStream(new byte[0]);
+                  try {
+                    if ("/".equals(r.getUrl().getPath())) veri = getAssets().open("index.html");
+                  } catch (IOException e) {
+                  }
+                  return new WebResourceResponse("text/html", "utf-8", veri);
+                }
+
+                @Override
+                public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                  if (EV.equals(r.getUrl().getHost())) return false;
+                  disariAc(r.getUrl().toString());
+                  return true;
+                }
+              });
+              setContentView(web);
+              web.loadUrl("https://" + EV + "/");
+            }
+
+            void disariAc(String adres) {
+              if (!adres.startsWith("https://")) return;
+              try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(adres)));
+              } catch (Exception e) {
+                pano.setPrimaryClip(ClipData.newPlainText("Adres", adres));
+              }
+            }
+
+            @Override
+            public void onBackPressed() {
+              web.evaluateJavascript("geriTusu()", v -> {
+                if (!"true".equals(v)) moveTaskToBack(true);
+              });
+            }
+
+            class Kopru {
+              @JavascriptInterface
+              public void kopyala(String t) {
+                pano.setPrimaryClip(ClipData.newPlainText("Zeka Arenasi", t));
+              }
+
+              @JavascriptInterface
+              public String yapistir() {
+                ClipData c = pano.getPrimaryClip();
+                if (c == null || c.getItemCount() == 0) return "";
+                return String.valueOf(c.getItemAt(0).coerceToText(MainActivity.this));
+              }
+
+              @JavascriptInterface
+              public void ac(String adres) {
+                runOnUiThread(() -> disariAc(adres));
+              }
+            }
+          }
+          SON
+      - name: APK derle
+        run: |
+          export JAVA_HOME=$JAVA_HOME_17_X64
+          curl -fsSL -o /tmp/g.zip https://services.gradle.org/distributions/gradle-8.9-bin.zip
+          unzip -q /tmp/g.zip -d /tmp
+          cd app
+          /tmp/gradle-8.9/bin/gradle --no-daemon assembleRelease
+          cp build/outputs/apk/release/*.apk ../ZekaArenasi.apk
+      - name: APK yayinla
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v1.${{ github.run_number }}" ZekaArenasi.apk --target "${{ github.sha }}" --title "Zeka Arenasi 1.${{ github.run_number }}" --notes "ZekaArenasi.apk dosyasini indirip kur."
